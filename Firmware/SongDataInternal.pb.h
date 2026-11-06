@@ -37,6 +37,10 @@ typedef struct _SongDataInternal {
  having their tail length silently flipped */
     bool has_reverbLongTail;
     uint8_t reverbLongTail;
+    /* replaces hpVol with an attenuate/boost scale. hpVol is left in place so old
+ songs can be converted to the same loudness, and old firmware still reads them */
+    bool has_volume;
+    uint8_t volume;
 } SongDataInternal;
 
 
@@ -45,8 +49,8 @@ extern "C" {
 #endif
 
 /* Initializer values for message structs */
-#define SongDataInternal_init_default            {{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, 0, 0, 0, 0, 0, 0, 0, 0, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, 0, 0, 0, false, 0, false, 0, false, 0, false, 0}
-#define SongDataInternal_init_zero               {{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, 0, 0, 0, 0, 0, 0, 0, 0, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, 0, 0, 0, false, 0, false, 0, false, 0, false, 0}
+#define SongDataInternal_init_default            {{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, 0, 0, 0, 0, 0, 0, 0, 0, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, 0, 0, 0, false, 0, false, 0, false, 0, false, 0, false, 0}
+#define SongDataInternal_init_zero               {{0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, 0, 0, 0, 0, 0, 0, 0, 0, {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, 0, 0, 0, false, 0, false, 0, false, 0, false, 0, false, 0}
 
 /* Field tags (for use in manual encoding/decoding) */
 #define SongDataInternal_changeLength_tag        1
@@ -66,6 +70,7 @@ extern "C" {
 #define SongDataInternal_reverbDamping_tag       16
 #define SongDataInternal_reverbModulation_tag    17
 #define SongDataInternal_reverbLongTail_tag      19
+#define SongDataInternal_volume_tag              20
 
 /* Struct field encoding specification for nanopb */
 #define SongDataInternal_FIELDLIST(X, a) \
@@ -85,7 +90,8 @@ X(a, STATIC,   SINGULAR, UINT32,   swing,            14) \
 X(a, STATIC,   OPTIONAL, UINT32,   reverbFeedback,   15) \
 X(a, STATIC,   OPTIONAL, UINT32,   reverbDamping,    16) \
 X(a, STATIC,   OPTIONAL, UINT32,   reverbModulation,  17) \
-X(a, STATIC,   OPTIONAL, UINT32,   reverbLongTail,   19)
+X(a, STATIC,   OPTIONAL, UINT32,   reverbLongTail,   19) \
+X(a, STATIC,   OPTIONAL, UINT32,   volume,           20)
 #define SongDataInternal_CALLBACK NULL
 #define SongDataInternal_DEFAULT NULL
 
@@ -96,7 +102,7 @@ extern const pb_msgdesc_t SongDataInternal_msg;
 
 /* Maximum encoded size of messages (where known) */
 #define SONGDATAINTERNAL_PB_H_MAX_SIZE           SongDataInternal_size
-#define SongDataInternal_size                    144
+#define SongDataInternal_size                    147
 
 #ifdef __cplusplus
 } /* extern "C" */

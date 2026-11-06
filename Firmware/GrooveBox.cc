@@ -1240,7 +1240,7 @@ void GrooveBox::UpdateDisplay(ssd1306_t *p)
     // update various slow hardware things
     playThroughEnabled = hardware_line_in_detected();
     hardware_set_mic(!playThroughEnabled);
-    hardware_set_hpvol(songData.GetHPVol());
+    hardware_set_hpvol(songData.GetHPVol(), (songData.GetSyncOutMode()&(SyncModePO|SyncMode4PQ)) > 0);
 
 
     // input level monitor
