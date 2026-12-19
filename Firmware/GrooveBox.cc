@@ -60,11 +60,11 @@ void OnPosition(uint16_t position)
 }
 void OnNoteOn(uint8_t channel, uint8_t note, uint8_t velocity)
 {
-    groovebox->OnMidiNote(note);
+    groovebox->QueueMidiNote(channel, note, velocity, true);
 }
 void OnNoteOff(uint8_t channel, uint8_t note, uint8_t velocity)
 {
-
+    groovebox->QueueMidiNote(channel, note, velocity, false);
 }
 
 void GrooveBox::CalculateTempoIncrement()
@@ -84,6 +84,10 @@ void GrooveBox::init(uint32_t *_color)
     midi.OnStop = OnStop;
     midi.OnPosition = OnPosition;
     midi.OnContinue = OnContinue;
+    midi.OnNoteOn = OnNoteOn;
+    midi.OnNoteOff = OnNoteOff;
+    for(int i=0;i<16;i++)
+        liveSkipStep[i] = -1;
     
     ResetADCLatch();
     tempoPhase = 0;
@@ -391,6 +395,9 @@ void __not_in_flash_func(GrooveBox::Render)(int16_t* output_buffer, int16_t* inp
             uint8_t _key = lastKeyPlayed;
             TriggerInstrument(_key, requestedNote, 0, GetCurrentPattern(), true, patterns[currentVoice], currentVoice);
         }
+        // instruments are done rendering for this block (core1 included), so
+        // it's safe to start / stop notes here
+        ProcessMidiInQueue();
  
         if(IsPlaying())
         {
@@ -729,6 +736,12 @@ void GrooveBox::OnTempoPulse(bool advanceOnly)
                         trigger = ConditionalEvery[tmp*2]-1 == patternLoopCount[v]%ConditionalEvery[tmp*2+1];
                         break;
                 }
+                // a live recorded midi note already sounded for this step
+                if(liveSkipStep[v] == patternStep[v])
+                {
+                    liveSkipStep[v] = -1;
+                    trigger = false;
+                }
                 if(trigger)
                 {
                     patterns[v].SetNextRequestedStep(patternStep[v]);
@@ -1064,6 +1077,9 @@ void GrooveBox::UpdateDisplay(ssd1306_t *p)
         ssd1306_draw_string_gfxfont(p, 3, 12, str, true, 1, 1, &m6x118pt7b);
         return;
     }
+    else if(!patternSelectMode && !soundSelectMode && DrawMidiOverlay(p))
+    {
+    }
     else if(!patternSelectMode)
     {
         int width = 45;
@@ -1196,6 +1212,7 @@ void GrooveBox::UpdateDisplay(ssd1306_t *p)
                     color[key] = urgb_u32(100, 60, 200);
                 }
             }
+            MidiLedForStep(i, key);
         }
 
         {

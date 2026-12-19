@@ -307,6 +307,7 @@ void Instrument::RenderGlobal(const uint8_t* sync, int16_t* buffer, size_t size)
         // buffer[i] = Interpolate88(ws_moderate_overdrive, shiftedSample);
         // buffer[i] = mult_q15(buffer[i], f32_to_q15(1));
         buffer[i] = mult_q15(buffer[i], retriggerVolume);
+        buffer[i] = mult_q15(buffer[i], velocityGain);
         q15_t vol_i = prevVolumeWithMods + volDelta * i / SAMPLES_PER_BLOCK;
         buffer[i] = mult_q15(buffer[i], vol_i);
     }
@@ -445,8 +446,48 @@ uint32_t Instrument::ComputePortamentoIncrement(uint16_t twentyFourths, VoiceDat
     return (uint32_t)increment;
 }
 
-void __not_in_flash_func(Instrument::NoteOn)(uint8_t key, int16_t midinote, uint8_t step, uint8_t pattern, bool livePlay, VoiceData &voiceData)
+void Instrument::Release()
 {
+    gateOpen = false;
+    env.Release();
+    env2.Release();
+}
+
+void Instrument::Legato(int16_t midinote, VoiceData &voiceData)
+{
+    if(instrumentType != INSTRUMENT_MACRO)
+    {
+        // samples have no pitch slide, restrike instead (keeping the gate)
+        NoteOn(0, midinote, playingStep, playingPattern, true, voiceData, gateOpen, lastVelocity);
+        return;
+    }
+    pitchTarget = (midinote<<7)+((fineTuneParamAmt-0x80)<<1);
+    pitchStart = pitch;
+    uint16_t glideTwentyFourths = portamentoTwentyFourths[PORTAMENTO_INDEX(portamentoParamAmt)];
+    if(glideTwentyFourths == 0)
+    {
+        portamentoEnv.Trigger(ADSR_ENV_SEGMENT_DEAD);
+        pitch = pitchStart = pitchTarget;
+    }
+    else
+    {
+        portamentoEnv.SetDecayIncrement(ComputePortamentoIncrement(glideTwentyFourths, voiceData));
+        portamentoEnv.Trigger(ADSR_ENV_SEGMENT_DECAY);
+    }
+    lastNoteOnPitch = midinote;
+}
+
+void __not_in_flash_func(Instrument::NoteOn)(uint8_t key, int16_t midinote, uint8_t step, uint8_t pattern, bool livePlay, VoiceData &voiceData, bool gate, uint8_t velocity)
+{
+    // a gated note holds at the top of the attack until Release(). Anything
+    // else (sequencer steps, pads) clears the gate, so a step that steals a held
+    // voice plays its normal AD shape
+    gateOpen = gate;
+    env.SetSustain(gate);
+    env2.SetSustain(gate);
+    // soft curve: velocity 1 is about -14dB, 127 is unity
+    lastVelocity = velocity > 127 ? 127 : velocity;
+    velocityGain = (q15_t)(0x1800 + ((int32_t)lastVelocity * (0x7fff-0x1800))/127);
     if(livePlay)
     {
         lastPressedKey = key;
