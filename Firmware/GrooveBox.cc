@@ -29,9 +29,7 @@ static inline void u32_urgb(uint32_t urgb, uint8_t *r, uint8_t *g, uint8_t *b) {
     *b = (urgb>>8)&0xff;
 }
 
-// Scratch space for the oscillators that mix several waves. Render() plays the
-// even instruments on core1 while the odd ones play on core0, so each core needs
-// its own or they write over each other's audio.
+// per-core scratch for multi-wave oscillators: Render() runs even instruments on core1, odd on core0
 int16_t temp_buffer[2][SAMPLES_PER_BLOCK];
 int16_t trigger_detect_buffer[4];
 uint8_t trigger_detect_counter = 0;

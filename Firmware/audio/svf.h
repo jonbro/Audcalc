@@ -101,9 +101,8 @@ class Svf {
     return mode_ == SVF_MODE_BP ? bp_ : (mode_ == SVF_MODE_HP ? hp : lp_);
   }
 
-  // Low pass with 6dB of headroom over a full scale input, so that bright waves
-  // and resonance don't clip inside the filter. The result can go past 16 bits.
-  // The limits are the most the 32 bit products below can take.
+  // low pass with 6dB headroom over full scale (no internal clip on bright waves/resonance);
+  // output can exceed 16 bits; limits are the max the 32-bit products below can take
   inline int32_t ProcessLowPass(int32_t in) {
     if (dirty_) {
       f_ = stmlib::Interpolate824(lut_svf_cutoff, frequency_ << 17);

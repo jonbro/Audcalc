@@ -177,8 +177,7 @@ void DigitalOscillator::RenderSawSwarm(
     increments[i] = increment_a + \
         (((increment_b - increment_a) * detune_fractional) >> 16);
   }
-  // Only when the shape is picked: moving the phases on every note clicks if the
-  // last note is still sounding.
+  // init phases only on shape change; resetting per note clicks if the last note is still sounding
   if (init_) {
     state_.saw.next_sample = phase_ >> 19;
     for (size_t i = 0; i < 6; ++i) {
@@ -213,8 +212,7 @@ void DigitalOscillator::RenderSawSwarm(
     }
     int32_t notch, hp;
     
-    // Sum the saws, smoothing the step where each one wraps (as in
-    // AnalogOscillator::RenderSaw) since a plain saw aliases badly at 32kHz.
+    // sum saws, smoothing each wrap (like AnalogOscillator::RenderSaw); a plain saw aliases badly at 32kHz
     int32_t sample = next_sample - 28672;
     next_sample = 0;
     for (size_t i = 0; i < 7; ++i) {
@@ -238,7 +236,7 @@ void DigitalOscillator::RenderSawSwarm(
     }
     sample = Interpolate88(ws_moderate_overdrive, sample + 32768);
     
-    // The same headroom as Svf::ProcessLowPass.
+    // same headroom as Svf::ProcessLowPass
     notch = sample - (bp * (damp >> 1) >> 14);
     lp = Limit(lp + (f * bp >> 15), 65535);
     hp = Limit(notch - lp, 85000);
@@ -1364,7 +1362,7 @@ void DigitalOscillator::RenderWaveParaphonic(
     const uint8_t* sync,
     int16_t* buffer,
     size_t size) {
-  // Only when the shape is picked, as in RenderSawSwarm.
+  // only on shape change, as in RenderSawSwarm
   if (init_) {
     for (size_t i = 0; i < 4; ++i) {
       state_.saw.phase[i] = Random::GetWord();

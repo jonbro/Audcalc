@@ -303,7 +303,7 @@ void Instrument::RenderGlobal(const uint8_t* sync, int16_t* buffer, size_t size)
         }
         // buffer[i] = Interpolate88(ws_violent_overdrive, buffer[i] + 32768);
 
-        // resonance can go past 16 bits, so only clip once the volume is applied
+        // resonance can exceed 16 bits; clip after volume
         int32_t filtered = svf.ProcessLowPass(buffer[i]);
         
         // not sure why distortion isn't working, revisit at some point
