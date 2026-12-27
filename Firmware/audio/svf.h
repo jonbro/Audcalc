@@ -41,6 +41,10 @@ enum SvfMode {
   SVF_MODE_HP
 };
 
+inline int32_t Limit(int32_t x, int32_t limit) {
+  return x > limit ? limit : (x < -limit ? -limit : x);
+}
+
 class Svf {
  public:
   Svf() { }
@@ -114,10 +118,6 @@ class Svf {
   }
   
  private:
-  static inline int32_t Limit(int32_t x, int32_t limit) {
-    return x > limit ? limit : (x < -limit ? -limit : x);
-  }
-
   bool dirty_;
   
   int16_t frequency_;
