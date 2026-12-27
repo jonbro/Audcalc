@@ -54,6 +54,8 @@ class Instrument : public SequencedVoice
         void Legato(int16_t midinote, VoiceData &voiceData);
         // true while a gated note is still being held
         bool IsGateOpen() { return gateOpen; }
+        // true if the last note struck was a gated (midi) one, released or not
+        bool IsMidiNote() { return midiNote; }
         // 0..65535, the amplitude envelope's current level (for meters)
         uint16_t GetEnvLevel() { return lastenvval; }
         void SetAHD(uint32_t attackTime, uint32_t holdTime, uint32_t decayTime);
@@ -147,6 +149,7 @@ class Instrument : public SequencedVoice
         SamplePlaybackSegment sampleSegment = SMP_COMPLETE;
         uint32_t phase_increment = 0;
         bool gateOpen = false;
+        bool midiNote = false;
         q15_t velocityGain = 0x7fff;
         uint8_t lastVelocity = 127;
 };

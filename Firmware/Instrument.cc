@@ -483,6 +483,7 @@ void __not_in_flash_func(Instrument::NoteOn)(uint8_t key, int16_t midinote, uint
     // else (sequencer steps, pads) clears the gate, so a step that steals a held
     // voice plays its normal AD shape
     gateOpen = gate;
+    midiNote = gate;
     env.SetSustain(gate);
     env2.SetSustain(gate);
     // soft curve: velocity 1 is about -14dB, 127 is unity

@@ -10,8 +10,9 @@
 // - velocity sets the level
 // - performance only: nothing is written into the pattern, live write or not
 // - ui: held keys light up on the pads that play that note in the current
-//   scale, and the screen shows the sounding note, how many are held and a
-//   level meter
+//   scale. While a key is held and for a moment after the last midi input, the
+//   screen shows the sounding note, how many are held and a level meter.
+//   Sequencer steps and pads never bring it up
 // Midi tracks pass notes on to their midi voice as before (fixed gate length).
 #include "GrooveBox.h"
 #include "m6x118pt7b.h"
@@ -26,7 +27,10 @@ static uint8_t heldCount = 0;
 static int8_t monoInstrument = -1;
 static uint8_t monoTrack = 0;
 static int16_t soundingNote = -1;
-static uint16_t lastMidiFrame = 0;
+// track the display is about, midi tracks included (monoTrack skips those)
+static uint8_t shownTrack = 0;
+static uint32_t lastMidiMs = 0;
+#define MIDI_DISPLAY_MS 1000
 
 static void RemoveHeld(int16_t note)
 {
@@ -49,7 +53,8 @@ void GrooveBox::HandleMidiNoteOn(uint8_t channel, uint8_t note, uint8_t velocity
     int16_t internalNote = note + 12;
     if(internalNote > 127)
         return;
-    lastMidiFrame = drawCount;
+    lastMidiMs = to_ms_since_boot(get_absolute_time());
+    shownTrack = currentVoice;
     VoiceData &voice = patterns[currentVoice];
     if(voice.GetInstrumentType() == INSTRUMENT_MIDI)
     {
@@ -96,7 +101,7 @@ void GrooveBox::HandleMidiNoteOn(uint8_t channel, uint8_t note, uint8_t velocity
 void GrooveBox::HandleMidiNoteOff(uint8_t channel, uint8_t note)
 {
     int16_t internalNote = note + 12;
-    lastMidiFrame = drawCount;
+    lastMidiMs = to_ms_since_boot(get_absolute_time());
     bool wasTop = heldCount > 0 && heldNotes[heldCount-1] == internalNote;
     RemoveHeld(internalNote);
     if(monoInstrument < 0 || !wasTop)
@@ -123,11 +128,15 @@ void GrooveBox::HandleMidiNoteOff(uint8_t channel, uint8_t note)
 
 bool GrooveBox::DrawMidiOverlay(ssd1306_t *p)
 {
-    bool active = heldCount > 0 || (monoInstrument >= 0 && instruments[monoInstrument].IsPlaying());
-    if(soundingNote < 0 || (!active && (uint16_t)(drawCount - lastMidiFrame) > 30))
+    // Only midi input shows this. The instrument is shared with the sequencer and
+    // the pads, so whether it's sounding says nothing: go by our own gate, which
+    // closes as soon as anything else takes the instrument over
+    bool holding = heldCount > 0 && monoInstrument >= 0 && instruments[monoInstrument].IsGateOpen();
+    bool recent = to_ms_since_boot(get_absolute_time()) - lastMidiMs < MIDI_DISPLAY_MS;
+    if(soundingNote < 0 || (!holding && !recent))
         return false;
     char str[16];
-    sprintf(str, "Snd %i", monoTrack+1);
+    sprintf(str, "Snd %i", shownTrack+1);
     ssd1306_draw_string_gfxfont(p, 3, 12, str, true, 1, 1, &m6x118pt7b);
     char name[8];
     FormatNoteName(soundingNote, name);
@@ -137,8 +146,9 @@ bool GrooveBox::DrawMidiOverlay(ssd1306_t *p)
         sprintf(str, "%s", name);
     ssd1306_draw_string_gfxfont(p, 3, 17+10, str, true, 1, 1, &m6x118pt7b);
     // level meter along the bottom: the amplitude envelope, so the held
-    // plateau and the release are visible
-    if(monoInstrument >= 0)
+    // plateau and the release are visible. Skipped once a step or pad has taken
+    // the instrument, that level isn't ours
+    if(monoInstrument >= 0 && instruments[monoInstrument].IsMidiNote())
     {
         int w = (instruments[monoInstrument].GetEnvLevel() * 44) >> 16;
         if(w > 0)
