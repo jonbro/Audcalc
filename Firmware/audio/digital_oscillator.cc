@@ -177,13 +177,15 @@ void DigitalOscillator::RenderSawSwarm(
     increments[i] = increment_a + \
         (((increment_b - increment_a) * detune_fractional) >> 16);
   }
-  if (strike_) {
+  // Only when the shape is picked: moving the phases on every note clicks if the
+  // last note is still sounding.
+  if (init_) {
     state_.saw.next_sample = phase_ >> 19;
     for (size_t i = 0; i < 6; ++i) {
       state_.saw.phase[i] = Random::GetWord();
       state_.saw.next_sample += state_.saw.phase[i] >> 19;
     }
-    strike_ = false;
+    init_ = false;
   }
   int32_t hp_cutoff = pitch_;
   if (parameter_[1] < 10922) {
@@ -1362,11 +1364,12 @@ void DigitalOscillator::RenderWaveParaphonic(
     const uint8_t* sync,
     int16_t* buffer,
     size_t size) {
-  if (strike_) {
+  // Only when the shape is picked, as in RenderSawSwarm.
+  if (init_) {
     for (size_t i = 0; i < 4; ++i) {
       state_.saw.phase[i] = Random::GetWord();
     }
-    strike_ = false;
+    init_ = false;
   }
   
   // Do not use an array here to allow these to be kept in arbitrary registers.
