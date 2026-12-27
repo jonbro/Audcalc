@@ -60,11 +60,15 @@ void OnPosition(uint16_t position)
 }
 void OnNoteOn(uint8_t channel, uint8_t note, uint8_t velocity)
 {
-    groovebox->QueueMidiNote(channel, note, velocity, true);
+    groovebox->OnMidiNote(note, velocity);
 }
 void OnNoteOff(uint8_t channel, uint8_t note, uint8_t velocity)
 {
-    groovebox->QueueMidiNote(channel, note, velocity, false);
+    groovebox->OnMidiNote(note, 0);
+}
+void OnPitchBend(int16_t bend)
+{
+    groovebox->midiPitchBend = bend>>5; // 2 semitones each way
 }
 
 void GrooveBox::CalculateTempoIncrement()
@@ -76,6 +80,7 @@ void GrooveBox::init(uint32_t *_color)
     // usbSerialDevice = _usbSerialDevice;
     needsInitialADC = 30;
     groovebox = this;
+    queue_init(&midiNotes, sizeof(MidiNote), 32);
     midi.Init();
 
     midi.OnCCChanged = OnCCChangedBare;
@@ -86,8 +91,7 @@ void GrooveBox::init(uint32_t *_color)
     midi.OnContinue = OnContinue;
     midi.OnNoteOn = OnNoteOn;
     midi.OnNoteOff = OnNoteOff;
-    for(int i=0;i<16;i++)
-        liveSkipStep[i] = -1;
+    midi.OnPitchBend = OnPitchBend;
     
     ResetADCLatch();
     tempoPhase = 0;
@@ -395,9 +399,7 @@ void __not_in_flash_func(GrooveBox::Render)(int16_t* output_buffer, int16_t* inp
             uint8_t _key = lastKeyPlayed;
             TriggerInstrument(_key, requestedNote, 0, GetCurrentPattern(), true, patterns[currentVoice], currentVoice);
         }
-        // instruments are done rendering for this block (core1 included), so
-        // it's safe to start / stop notes here
-        ProcessMidiInQueue();
+        ProcessMidiNotes();
  
         if(IsPlaying())
         {
@@ -516,15 +518,6 @@ void __not_in_flash_func(GrooveBox::Render)(int16_t* output_buffer, int16_t* inp
     renderTime += currentRender;
     sampleCount++;
     midi.Flush();
-}
-
-void GrooveBox::OnMidiNote(int note)
-{
-    if( note >= 0)
-    {
-        patterns[currentVoice].ClearNextRequestedStep();
-        TriggerInstrumentMidi(note, 0, GetCurrentPattern(), patterns[currentVoice], currentVoice);
-    }
 }
 
 void GrooveBox::OnMidiSync()
@@ -736,12 +729,6 @@ void GrooveBox::OnTempoPulse(bool advanceOnly)
                         trigger = ConditionalEvery[tmp*2]-1 == patternLoopCount[v]%ConditionalEvery[tmp*2+1];
                         break;
                 }
-                // a live recorded midi note already sounded for this step
-                if(liveSkipStep[v] == patternStep[v])
-                {
-                    liveSkipStep[v] = -1;
-                    trigger = false;
-                }
                 if(trigger)
                 {
                     patterns[v].SetNextRequestedStep(patternStep[v]);
@@ -797,35 +784,6 @@ void GrooveBox::TriggerInstrument(uint8_t key, int16_t midi_note, uint8_t step, 
 
     nextPlay->NoteOn(key, midi_note, step, pattern, livePlay, voiceData);
     return;    
-}
-void GrooveBox::TriggerInstrumentMidi(int16_t midi_note, uint8_t step, uint8_t pattern, VoiceData &voiceData, int channel)
-{
-    if(voiceData.GetInstrumentType() == INSTRUMENT_MIDI)
-    {
-        uint8_t _midiKey = {0};
-        midiVoices[channel&0xf].NoteOn(_midiKey, midi_note, step, pattern, true, voiceData);
-        return;
-    }
-    Instrument *nextPlay = &instruments[channel];
-    // determine if any of the voices are done playing
-    bool foundVoice = false;
-    for (size_t i = 0; i < VOICE_COUNT; i++)
-    {
-        if(!instruments[i].IsPlaying())
-        {
-            nextPlay = &instruments[i];
-            foundVoice = true;
-            voiceChannel[i] = channel;
-            break;
-        }
-    }
-    uint8_t _key = {0}; 
-    nextPlay->NoteOn(_key, midi_note, step, pattern, true, voiceData);
-    if(!foundVoice)
-    {
-        voiceChannel[voiceCounter] = channel;
-        voiceCounter = (++voiceCounter)%VOICE_COUNT;
-    }
 }
 bool GrooveBox::GetTrigger(uint voice, uint step, uint8_t &note, uint8_t &key)
 {
@@ -1077,9 +1035,6 @@ void GrooveBox::UpdateDisplay(ssd1306_t *p)
         ssd1306_draw_string_gfxfont(p, 3, 12, str, true, 1, 1, &m6x118pt7b);
         return;
     }
-    else if(!patternSelectMode && !soundSelectMode && DrawMidiOverlay(p))
-    {
-    }
     else if(!patternSelectMode)
     {
         int width = 45;
@@ -1088,7 +1043,8 @@ void GrooveBox::UpdateDisplay(ssd1306_t *p)
             ssd1306_draw_square_rounded(p, 0, 0, width, 15);
         ssd1306_draw_string_gfxfont(p, 3, 12, str, !soundSelectMode, 1, 1, &m6x118pt7b);
         // sprintf(str, "Snd %i", currentVoice);
-        sprintf(str, "Pat %i", GetCurrentPattern()+1);
+        if(!GetMidiNoteName(str))
+            sprintf(str, "Pat %i", GetCurrentPattern()+1);
         // sprintf(str, "%i", AdcInterpolatedA>>2);
         // ssd1306_draw_square_rounded(p, 0, 17, width, 15);
         ssd1306_draw_string_gfxfont(p, 3, 17+12, str, true, 1, 1, &m6x118pt7b);
@@ -1212,7 +1168,10 @@ void GrooveBox::UpdateDisplay(ssd1306_t *p)
                     color[key] = urgb_u32(100, 60, 200);
                 }
             }
-            MidiLedForStep(i, key);
+            if(IsMidiNoteHeld(songData.GetNote(i, patterns[currentVoice].GetOctave())))
+            {
+                color[key] = urgb_u32(255, 120, 0);
+            }
         }
 
         {

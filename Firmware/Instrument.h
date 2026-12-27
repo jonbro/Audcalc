@@ -43,21 +43,11 @@ class Instrument : public SequencedVoice
         void Render(const uint8_t* sync,int16_t* buffer,size_t size);
         void RenderGlobal(const uint8_t* sync,int16_t* buffer,size_t size);
         void SetParameter(uint8_t param, uint8_t value);
-        // gate: hold both envelopes at the top of their attack until Release()
-        // (used for notes played from a midi keyboard). velocity scales the note's
-        // level, 127 is unity
         void NoteOn(uint8_t key, int16_t midinote, uint8_t step, uint8_t pattern, bool livePlay, VoiceData &voiceData, bool gate = false, uint8_t velocity = 127);
-        // close the gate opened by a gated NoteOn, both envelopes go to decay
-        void Release();
-        // move a sounding note to a new pitch without restriking it (mono legato).
-        // Glides if the track has portamento set
-        void Legato(int16_t midinote, VoiceData &voiceData);
-        // true while a gated note is still being held
-        bool IsGateOpen() { return gateOpen; }
-        // true if the last note struck was a gated (midi) one, released or not
-        bool IsMidiNote() { return midiNote; }
-        // 0..65535, the amplitude envelope's current level (for meters)
-        uint16_t GetEnvLevel() { return lastenvval; }
+        void GlideTo(int16_t note, VoiceData &voiceData);
+        // a note started with gate holds after its attack until this is called
+        void Release() { env.Release(); env2.Release(); }
+        bool IsGateOpen() { return env.gate(); }
         void SetAHD(uint32_t attackTime, uint32_t holdTime, uint32_t decayTime);
         bool IsPlaying();
         void UpdateVoiceData(VoiceData &voiceData);
@@ -79,6 +69,7 @@ class Instrument : public SequencedVoice
         uint8_t reverbSend = 0;
         SongData *songData;
         q15_t pWithMods;
+        int16_t pitchBend = 0; // 128 per semitone
 
     private:
         void Retrigger();
@@ -148,8 +139,5 @@ class Instrument : public SequencedVoice
         LoopMode loopMode = INSTRUMENT_LOOPMODE_NONE;
         SamplePlaybackSegment sampleSegment = SMP_COMPLETE;
         uint32_t phase_increment = 0;
-        bool gateOpen = false;
-        bool midiNote = false;
         q15_t velocityGain = 0x7fff;
-        uint8_t lastVelocity = 127;
 };

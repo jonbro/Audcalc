@@ -41,34 +41,6 @@ class ADSREnvelope {
     target_[ADSR_ENV_SEGMENT_DEAD] = 0;
     increment_[ADSR_ENV_SEGMENT_DEAD] = 0;
     priorValue_ = 0;
-    sustain_ = false;
-    sustaining_ = false;
-  }
-
-  // Gate support for played (midi) notes. With sustain on, the envelope parks at
-  // full level when the attack finishes instead of moving into the decay, and
-  // stays there until Release(). Attack -> hold (for as long as the gate is open)
-  // -> decay, so the existing AD params become an AHD with a gated hold.
-  inline void SetSustain(bool sustain) {
-    sustain_ = sustain;
-    if(!sustain && sustaining_)
-      Release();
-  }
-  inline bool sustaining() const { return sustaining_; }
-  // close the gate: decay from wherever the envelope is right now. Releasing
-  // during the attack decays from the partial level instead of jumping to full
-  inline void Release() {
-    sustain_ = false;
-    if(segment_ == ADSR_ENV_SEGMENT_DEAD)
-      return;
-    if(segment_ == ADSR_ENV_SEGMENT_DECAY && !sustaining_)
-      return;
-    sustaining_ = false;
-    a_ = value_;
-    b_ = target_[ADSR_ENV_SEGMENT_DECAY];
-    priorValue_ = value_;
-    segment_ = ADSR_ENV_SEGMENT_DECAY;
-    phase_ = 0;
   }
 
   inline ADSREnvelopeSegment segment() const {
@@ -88,8 +60,21 @@ class ADSREnvelope {
     increment_[ADSR_ENV_SEGMENT_DECAY] = increment;
   }
 
+  // While the gate is open the envelope waits at the top of the attack, and
+  // starts the decay when it's released.
+  inline void SetGate(bool gate) { gate_ = gate; }
+  inline bool gate() const { return gate_; }
+  inline void Release() {
+    if (gate_ && segment_ == ADSR_ENV_SEGMENT_ATTACK) {
+      // decay from the level reached so far, Trigger() would jump to the top
+      uint16_t level = value_;
+      Trigger(ADSR_ENV_SEGMENT_DECAY);
+      a_ = value_ = level;
+    }
+    gate_ = false;
+  }
+
   inline void Trigger(ADSREnvelopeSegment segment) {
-    sustaining_ = false;
     if (segment == ADSR_ENV_SEGMENT_DEAD) {
       value_ = 0;
     }
@@ -105,18 +90,13 @@ class ADSREnvelope {
   }
 
   inline uint16_t Render() {
-    if (sustaining_) {
+    if (gate_ && segment_ == ADSR_ENV_SEGMENT_DECAY) {
       return value_;
     }
     uint32_t increment = increment_[segment_]>>7;
     phase_ += increment;
     if (phase_ < increment) {
       value_ = Mix(a_, b_, 65535);
-      if (segment_ == ADSR_ENV_SEGMENT_ATTACK && sustain_) {
-        // gate still open: hold at the top of the attack
-        sustaining_ = true;
-        return value_;
-      }
       Trigger(static_cast<ADSREnvelopeSegment>(segment_ + 1));
     }
     if (increment_[segment_]) {
@@ -127,7 +107,6 @@ class ADSREnvelope {
   // returns the last exponential value
   inline uint16_t value() const { return value_; }
   inline uint16_t valueLin() const {
-    if (sustaining_) return value_;
     return Mix(a_, b_, phase_>>16);
   }
 
@@ -147,8 +126,7 @@ class ADSREnvelope {
   uint16_t value_;
   uint16_t priorValue_;
   uint32_t phase_;
-  bool sustain_ = false;
-  bool sustaining_ = false;
+  bool gate_ = false;
 
   DISALLOW_COPY_AND_ASSIGN(ADSREnvelope);
 };

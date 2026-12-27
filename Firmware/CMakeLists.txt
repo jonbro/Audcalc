@@ -115,7 +115,6 @@ add_executable(audcalc
         Instrument.cc
         Midi.cc
         MidiVoice.cc
-        MidiNoteInputCommon.cc
         MidiNoteInput.cc
         SequencedVoice.cc
         MidiParamMapper.cc

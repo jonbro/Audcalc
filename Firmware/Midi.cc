@@ -165,10 +165,15 @@ void Midi::ProcessMessage(char c, uint8_t processor)
                 }
             }
             break;
+        case 0xe0: // pitch bend
+            if(OnPitchBend != NULL)
+            {
+                OnPitchBend((in.dataBuffer[0] | (in.dataBuffer[1] << 7)) - 8192);
+            }
+            break;
         case 0xc0: // program change
         case 0xd0: // channel pressure
         case 0xa0: // poly key pressure
-        case 0xe0: // pitch bend
             // nothing listens for these yet, but they still have to be
             // consumed so their data bytes don't pair up with the next message
             break;

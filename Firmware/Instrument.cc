@@ -110,6 +110,7 @@ void __not_in_flash_func(Instrument::Render)(const uint8_t* sync, int16_t* buffe
     q15_t param2_withMods = param2Base;
     q15_t cutoffWithMods = mainCutoff;
     q15_t pitchWithMods = pitch = Mix(pitchStart, pitchTarget, 65535-portamentoAmt);
+    pitchWithMods += pitchBend;
     panWithMods = panning;
     volumeWithMods = volume;
     q15_t lfo = GetLfoState();
@@ -446,49 +447,32 @@ uint32_t Instrument::ComputePortamentoIncrement(uint16_t twentyFourths, VoiceDat
     return (uint32_t)increment;
 }
 
-void Instrument::Release()
+// slide to a note from the current pitch, or jump to it if portamento is off
+void __not_in_flash_func(Instrument::GlideTo)(int16_t note, VoiceData &voiceData)
 {
-    gateOpen = false;
-    env.Release();
-    env2.Release();
-}
-
-void Instrument::Legato(int16_t midinote, VoiceData &voiceData)
-{
-    if(instrumentType != INSTRUMENT_MACRO)
-    {
-        // samples have no pitch slide, restrike instead (keeping the gate)
-        NoteOn(0, midinote, playingStep, playingPattern, true, voiceData, gateOpen, lastVelocity);
-        return;
-    }
-    pitchTarget = (midinote<<7)+((fineTuneParamAmt-0x80)<<1);
+    pitchTarget = (note<<7)+((fineTuneParamAmt-0x80)<<1);
     pitchStart = pitch;
     uint16_t glideTwentyFourths = portamentoTwentyFourths[PORTAMENTO_INDEX(portamentoParamAmt)];
     if(glideTwentyFourths == 0)
     {
+        // off: park the envelope so the note starts on pitch
         portamentoEnv.Trigger(ADSR_ENV_SEGMENT_DEAD);
         pitch = pitchStart = pitchTarget;
     }
     else
     {
+        // only the decay matters here, the attack segment is never triggered
         portamentoEnv.SetDecayIncrement(ComputePortamentoIncrement(glideTwentyFourths, voiceData));
         portamentoEnv.Trigger(ADSR_ENV_SEGMENT_DECAY);
     }
-    lastNoteOnPitch = midinote;
 }
 
 void __not_in_flash_func(Instrument::NoteOn)(uint8_t key, int16_t midinote, uint8_t step, uint8_t pattern, bool livePlay, VoiceData &voiceData, bool gate, uint8_t velocity)
 {
-    // a gated note holds at the top of the attack until Release(). Anything
-    // else (sequencer steps, pads) clears the gate, so a step that steals a held
-    // voice plays its normal AD shape
-    gateOpen = gate;
-    midiNote = gate;
-    env.SetSustain(gate);
-    env2.SetSustain(gate);
-    // soft curve: velocity 1 is about -14dB, 127 is unity
-    lastVelocity = velocity > 127 ? 127 : velocity;
-    velocityGain = (q15_t)(0x1800 + ((int32_t)lastVelocity * (0x7fff-0x1800))/127);
+    env.SetGate(gate);
+    env2.SetGate(gate);
+    // velocity 1 is about -14dB, 127 is full level
+    velocityGain = 0x1800 + velocity*(0x7fff-0x1800)/127;
     if(livePlay)
     {
         lastPressedKey = key;
@@ -576,21 +560,7 @@ void __not_in_flash_func(Instrument::NoteOn)(uint8_t key, int16_t midinote, uint
         // only set shape on initial trigger
         osc.set_shape(voiceData.GetShape());
         enable_env = true;
-        pitchTarget = (note<<7)+((fineTuneParamAmt-0x80)<<1);
-        pitchStart = pitch;
-        uint16_t glideTwentyFourths = portamentoTwentyFourths[PORTAMENTO_INDEX(portamentoParamAmt)];
-        if(glideTwentyFourths == 0)
-        {
-            // off: park the envelope so the note starts on pitch
-            portamentoEnv.Trigger(ADSR_ENV_SEGMENT_DEAD);
-            pitch = pitchStart = pitchTarget;
-        }
-        else
-        {
-            // only the decay matters here, the attack segment is never triggered
-            portamentoEnv.SetDecayIncrement(ComputePortamentoIncrement(glideTwentyFourths, voiceData));
-            portamentoEnv.Trigger(ADSR_ENV_SEGMENT_DECAY);
-        }
+        GlideTo(note, voiceData);
         osc.set_pitch(pitch);
         instrumentType = voiceData.GetInstrumentType();
         osc.Strike();

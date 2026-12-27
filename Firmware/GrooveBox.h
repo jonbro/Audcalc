@@ -5,6 +5,7 @@
 #include "pico/stdlib.h"
 #include "pico/time.h"
 #include "pico/rand.h"
+#include "pico/util/queue.h"
 
 #include "Instrument.h"
 extern "C" {
@@ -37,7 +38,8 @@ class GrooveBox {
   void SetGlobalParameter(uint8_t a, uint8_t b, bool setA, bool setB);
   bool IsPlaying();
   int GetNote();
-  void OnMidiNote(int noteVal);
+  void OnMidiNote(uint8_t note, uint8_t velocity);
+  int16_t midiPitchBend = 0; // 128 per semitone
   void OnMidiSync();
   void OnMidiStart();
   void OnMidiStop();
@@ -71,8 +73,6 @@ class GrooveBox {
   }
   void ResetPatternOffset();
   void OnCCChanged(uint8_t cc, uint8_t newValue);
-  // incoming midi notes (din irq or usb), queued and handled on the audio loop
-  void QueueMidiNote(uint8_t channel, uint8_t note, uint8_t velocity, bool on);
   static int getTickCountForRateIndex(int rate)
   {
     switch(rate)
@@ -105,31 +105,6 @@ class GrooveBox {
     return 24;
   }
  private:
-  // ---- midi note input ----
-  // the policy (envelopes, polyphony, ui, recording) lives in MidiNoteInput.cc,
-  // which is the file that differs between the prototype branches
-  struct MidiInEvent { uint8_t channel; uint8_t note; uint8_t velocity; bool on; };
-  static constexpr int MIDI_IN_QUEUE_SIZE = 32;
-  MidiInEvent midiInQueue[MIDI_IN_QUEUE_SIZE];
-  volatile uint8_t midiInHead = 0, midiInTail = 0;
-  void ProcessMidiInQueue();
-  void HandleMidiNoteOn(uint8_t channel, uint8_t note, uint8_t velocity);
-  void HandleMidiNoteOff(uint8_t channel, uint8_t note);
-  // left panel overlay, return true when it drew (replaces the Snd/Pat text)
-  bool DrawMidiOverlay(ssd1306_t *p);
-  // per grid pad led hook, step is 0-15, led is the color index
-  void MidiLedForStep(int step, int led);
-  // the pad (0-15) whose scale note matches, or the sample slice for slice
-  // mode sample tracks; 0 when nothing matches
-  uint8_t MidiNoteToKey(uint8_t voice, int16_t internalNote);
-  // the pad whose scale note matches exactly, -1 if none
-  int8_t PadForNote(uint8_t voice, int16_t internalNote);
-  // write a note into the playing pattern at the nearest step. When the note
-  // was already heard live and lands on the upcoming step, that step's
-  // playback is skipped once so it doesn't double
-  void LiveRecordNote(uint8_t voice, uint8_t key, int16_t internalNote, bool auditioned);
-  int16_t liveSkipStep[16];
-  static void FormatNoteName(int16_t internalNote, char *str);
   void LowBatteryDisplayInternal(ssd1306_t *p);
   void SaveAndShutdown();
   USBSerialDevice *usbSerialDevice;
@@ -138,7 +113,13 @@ class GrooveBox {
   void SerializeToSerial();
   void DeserializeFromSerial();
   void TriggerInstrument(uint8_t key, int16_t midi_note, uint8_t step, uint8_t pattern, bool livePlay, VoiceData &voiceData, int channel);
-  void TriggerInstrumentMidi(int16_t midi_note, uint8_t step, uint8_t pattern, VoiceData &voiceData, int channel);
+  // midi keyboard input, see MidiNoteInput.cc
+  struct MidiNote { uint8_t note, velocity; };
+  queue_t midiNotes;
+  void ProcessMidiNotes();
+  void PlayHeldNote();
+  bool IsMidiNoteHeld(uint8_t note);
+  bool GetMidiNoteName(char *str);
   void CalculateTempoIncrement();
   void StartPlaying();
   void StartWaitingForSync();
