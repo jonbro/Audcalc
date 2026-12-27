@@ -60,13 +60,12 @@ class ADSREnvelope {
     increment_[ADSR_ENV_SEGMENT_DECAY] = increment;
   }
 
-  // While the gate is open the envelope waits at the top of the attack, and
-  // starts the decay when it's released.
+  // holds at attack peak while gate is open, decays on release
   inline void SetGate(bool gate) { gate_ = gate; }
   inline bool gate() const { return gate_; }
   inline void Release() {
     if (gate_ && segment_ == ADSR_ENV_SEGMENT_ATTACK) {
-      // decay from the level reached so far, Trigger() would jump to the top
+      // decay from current level; Trigger() would jump to the top
       uint16_t level = value_;
       Trigger(ADSR_ENV_SEGMENT_DECAY);
       a_ = value_ = level;

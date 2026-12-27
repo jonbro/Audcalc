@@ -1,6 +1,5 @@
-// Notes from a midi keyboard play the selected track as a mono synth: the last
-// key wins, overlapping keys glide without restriking, and the envelopes hold
-// after their attack until the key is let go. Nothing is recorded.
+// mono midi keyboard input on selected track (not recorded): last key wins,
+// overlapping keys glide without retriggering, envelopes hold after attack until release
 #include "GrooveBox.h"
 
 #define MAX_HELD_NOTES 10
@@ -8,29 +7,29 @@
 
 extern const char *rootStrings[12]; // SongData.cc
 
-static uint8_t held[MAX_HELD_NOTES]; // oldest first, the last one is sounding
+static uint8_t held[MAX_HELD_NOTES]; // oldest first; last is sounding
 static uint8_t heldCount = 0;
 static uint8_t lastVelocity = 0;
 static uint8_t lastNote = 0;
 static uint32_t lastNoteMs = 0;
-// what the held notes are playing on, which can stop being the selected track
+// target playing held notes (may no longer be the selected track)
 static Instrument *instrument = NULL;
 static uint8_t track = 0;
 
-// called from the uart irq and the usb task, velocity 0 is a note off
+// called from uart irq and usb task; velocity 0 is note off
 void GrooveBox::OnMidiNote(uint8_t note, uint8_t velocity)
 {
-    // midi tracks send 12 below the internal note, so receive 12 above
+    // midi tracks send 12 below internal notes, so add 12
     MidiNote event = {(uint8_t)(note + 12), velocity};
     if(event.note < 128)
         queue_try_add(&midiNotes, &event);
 }
 
-// called once per audio block, when no instrument is rendering
+// once per audio block, while no instrument is rendering
 void GrooveBox::ProcessMidiNotes()
 {
     MidiNote event;
-    // a few at a time, so a burst of notes can't hold up the audio
+    // cap per block so note bursts don't stall audio
     for(int i=0;i<8 && queue_try_remove(&midiNotes, &event);i++)
     {
         uint8_t note = event.note;
@@ -46,7 +45,7 @@ void GrooveBox::ProcessMidiNotes()
 
         if(event.velocity == 0)
         {
-            // with the gate closed, a step or pad has taken over the instrument
+            // closed gate means a step or pad took over
             if(!wasSounding || !instrument->IsGateOpen())
                 continue;
             if(heldCount > 0)
@@ -103,7 +102,7 @@ bool GrooveBox::IsMidiNoteHeld(uint8_t note)
     return memchr(held, note, heldCount) != NULL;
 }
 
-// the note to show on screen, false if there hasn't been any midi input lately
+// formats displayed note name; returns false if no recent midi input
 bool GrooveBox::GetMidiNoteName(char *str)
 {
     bool holding = heldCount > 0 && instrument->IsGateOpen();

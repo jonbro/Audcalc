@@ -288,7 +288,7 @@ void __not_in_flash_func(Instrument::Render)(const uint8_t* sync, int16_t* buffe
 }
 void Instrument::RenderGlobal(const uint8_t* sync, int16_t* buffer, size_t size)
 {
-    // part of the volume, so a change in velocity is ramped and doesn't click
+    // fold into volume ramp so velocity changes don't click
     volumeWithMods = mult_q15(volumeWithMods, velocityGain);
     int32_t volDelta = (int32_t)volumeWithMods - (int32_t)prevVolumeWithMods;
     for(int i=0;i<SAMPLES_PER_BLOCK;i++)
@@ -448,7 +448,7 @@ uint32_t Instrument::ComputePortamentoIncrement(uint16_t twentyFourths, VoiceDat
     return (uint32_t)increment;
 }
 
-// slide to a note from the current pitch, or jump to it if portamento is off
+// glide from current pitch, or jump if portamento is off
 void __not_in_flash_func(Instrument::GlideTo)(int16_t note, VoiceData &voiceData)
 {
     pitchTarget = (note<<7)+((fineTuneParamAmt-0x80)<<1);
