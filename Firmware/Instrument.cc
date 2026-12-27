@@ -288,6 +288,8 @@ void __not_in_flash_func(Instrument::Render)(const uint8_t* sync, int16_t* buffe
 }
 void Instrument::RenderGlobal(const uint8_t* sync, int16_t* buffer, size_t size)
 {
+    // part of the volume, so a change in velocity is ramped and doesn't click
+    volumeWithMods = mult_q15(volumeWithMods, velocityGain);
     int32_t volDelta = (int32_t)volumeWithMods - (int32_t)prevVolumeWithMods;
     for(int i=0;i<SAMPLES_PER_BLOCK;i++)
     {
@@ -308,7 +310,6 @@ void Instrument::RenderGlobal(const uint8_t* sync, int16_t* buffer, size_t size)
         // buffer[i] = Interpolate88(ws_moderate_overdrive, shiftedSample);
         // buffer[i] = mult_q15(buffer[i], f32_to_q15(1));
         buffer[i] = mult_q15(buffer[i], retriggerVolume);
-        buffer[i] = mult_q15(buffer[i], velocityGain);
         q15_t vol_i = prevVolumeWithMods + volDelta * i / SAMPLES_PER_BLOCK;
         buffer[i] = mult_q15(buffer[i], vol_i);
     }
