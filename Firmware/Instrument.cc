@@ -302,15 +302,16 @@ void Instrument::RenderGlobal(const uint8_t* sync, int16_t* buffer, size_t size)
         }
         // buffer[i] = Interpolate88(ws_violent_overdrive, buffer[i] + 32768);
 
-        buffer[i] = svf.Process(buffer[i]);
+        // resonance can go past 16 bits, so only clip once the volume is applied
+        int32_t filtered = svf.ProcessLowPass(buffer[i]);
         
         // not sure why distortion isn't working, revisit at some point
         // int32_t shiftedSample = mult_q15(buffer[i], f32_to_q15(0.5));// + distortionAmount; // I think this is the overdrive amount? 
         // buffer[i] = Interpolate88(ws_moderate_overdrive, shiftedSample);
         // buffer[i] = mult_q15(buffer[i], f32_to_q15(1));
-        buffer[i] = mult_q15(buffer[i], retriggerVolume);
+        filtered = filtered * retriggerVolume >> 15;
         q15_t vol_i = prevVolumeWithMods + volDelta * i / SAMPLES_PER_BLOCK;
-        buffer[i] = mult_q15(buffer[i], vol_i);
+        buffer[i] = __SSAT(filtered * vol_i >> 15, 16);
     }
     prevVolumeWithMods = volumeWithMods;
 }

@@ -29,7 +29,10 @@ static inline void u32_urgb(uint32_t urgb, uint8_t *r, uint8_t *g, uint8_t *b) {
     *b = (urgb>>8)&0xff;
 }
 
-int16_t temp_buffer[SAMPLES_PER_BLOCK];
+// Scratch space for the oscillators that mix several waves. Render() plays the
+// even instruments on core1 while the odd ones play on core0, so each core needs
+// its own or they write over each other's audio.
+int16_t temp_buffer[2][SAMPLES_PER_BLOCK];
 int16_t trigger_detect_buffer[4];
 uint8_t trigger_detect_counter = 0;
 GrooveBox* groovebox;
@@ -96,7 +99,7 @@ void GrooveBox::init(uint32_t *_color)
     }
     for(int i=0;i<VOICE_COUNT;i++)
     {
-        instruments[i].Init(&midi, temp_buffer);
+        instruments[i].Init(&midi, temp_buffer[i&1]);
         instruments[i].songData = &songData;
     }
     for(int i=0;i<16;i++)
