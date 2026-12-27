@@ -52,3 +52,7 @@ There are several additional items that must be sourced and assembled:
 | m2 4mm f-f standoff          | 4     |                 | https://www.aliexpress.com/item/1005002145042844.html |                                                                                       |
 | m2 6mm m-f standoff          | 4     |                 | https://www.aliexpress.com/item/1005002145042844.html |                                                                                       |
 | m2 3mm hex head bolt (black) | 8     |                 | https://www.aliexpress.com/item/10000148429238.html   |                                                                                       |
+
+## AI use
+
+Some of the work on AudCalc since April 2026 was done with the help of AI coding tools. The last commit before that is [`4227449`](https://github.com/jonbro/Audcalc/commit/4227449cbc50d8585bc1f5c57144f9ff7aa8fc43) (March 23, 2026). If you want a version from before AI was used, fork from there.
