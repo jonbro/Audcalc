@@ -234,8 +234,7 @@ void DigitalOscillator::RenderSawSwarm(
         phase_ = phase;
       }
     }
-    // Make up some of the level lost by summing, without overdriving the mix.
-    sample += sample >> 1;
+    sample = Interpolate88(ws_moderate_overdrive, sample + 32768);
     
     // The same headroom as Svf::ProcessLowPass.
     notch = sample - (bp * (damp >> 1) >> 14);
