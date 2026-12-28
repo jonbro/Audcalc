@@ -115,6 +115,7 @@ add_executable(audcalc
         Instrument.cc
         Midi.cc
         MidiVoice.cc
+        GrooveBoxMidiInput.cc
         SequencedVoice.cc
         MidiParamMapper.cc
         tlv320driver.c

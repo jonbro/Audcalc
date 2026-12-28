@@ -43,7 +43,11 @@ class Instrument : public SequencedVoice
         void Render(const uint8_t* sync,int16_t* buffer,size_t size);
         void RenderGlobal(const uint8_t* sync,int16_t* buffer,size_t size);
         void SetParameter(uint8_t param, uint8_t value);
-        void NoteOn(uint8_t key, int16_t midinote, uint8_t step, uint8_t pattern, bool livePlay, VoiceData &voiceData);
+        void NoteOn(uint8_t key, int16_t midinote, uint8_t step, uint8_t pattern, bool livePlay, VoiceData &voiceData, bool gate = false, uint8_t velocity = 127);
+        void GlideTo(int16_t note, VoiceData &voiceData);
+        // releases a gated note held after attack
+        void Release() { env.Release(); env2.Release(); }
+        bool IsGateOpen() { return env.gate(); }
         void SetAHD(uint32_t attackTime, uint32_t holdTime, uint32_t decayTime);
         bool IsPlaying();
         void UpdateVoiceData(VoiceData &voiceData);
@@ -134,4 +138,5 @@ class Instrument : public SequencedVoice
         LoopMode loopMode = INSTRUMENT_LOOPMODE_NONE;
         SamplePlaybackSegment sampleSegment = SMP_COMPLETE;
         uint32_t phase_increment = 0;
+        q15_t velocityGain = 0x7fff;
 };

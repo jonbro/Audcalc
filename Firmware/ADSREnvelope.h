@@ -60,6 +60,19 @@ class ADSREnvelope {
     increment_[ADSR_ENV_SEGMENT_DECAY] = increment;
   }
 
+  // holds at attack peak while gate is open, decays on release
+  inline void SetGate(bool gate) { gate_ = gate; }
+  inline bool gate() const { return gate_; }
+  inline void Release() {
+    if (gate_ && segment_ == ADSR_ENV_SEGMENT_ATTACK) {
+      // decay from current level; Trigger() would jump to the top
+      uint16_t level = value_;
+      Trigger(ADSR_ENV_SEGMENT_DECAY);
+      a_ = value_ = level;
+    }
+    gate_ = false;
+  }
+
   inline void Trigger(ADSREnvelopeSegment segment) {
     if (segment == ADSR_ENV_SEGMENT_DEAD) {
       value_ = 0;
@@ -76,6 +89,9 @@ class ADSREnvelope {
   }
 
   inline uint16_t Render() {
+    if (gate_ && segment_ == ADSR_ENV_SEGMENT_DECAY) {
+      return value_;
+    }
     uint32_t increment = increment_[segment_]>>7;
     phase_ += increment;
     if (phase_ < increment) {
@@ -109,6 +125,7 @@ class ADSREnvelope {
   uint16_t value_;
   uint16_t priorValue_;
   uint32_t phase_;
+  bool gate_ = false;
 
   DISALLOW_COPY_AND_ASSIGN(ADSREnvelope);
 };

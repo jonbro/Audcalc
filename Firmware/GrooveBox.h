@@ -5,6 +5,7 @@
 #include "pico/stdlib.h"
 #include "pico/time.h"
 #include "pico/rand.h"
+#include "pico/util/queue.h"
 
 #include "Instrument.h"
 extern "C" {
@@ -37,7 +38,7 @@ class GrooveBox {
   void SetGlobalParameter(uint8_t a, uint8_t b, bool setA, bool setB);
   bool IsPlaying();
   int GetNote();
-  void OnMidiNote(int noteVal);
+  void OnMidiNote(uint8_t note, uint8_t velocity);
   void OnMidiSync();
   void OnMidiStart();
   void OnMidiStop();
@@ -111,7 +112,13 @@ class GrooveBox {
   void SerializeToSerial();
   void DeserializeFromSerial();
   void TriggerInstrument(uint8_t key, int16_t midi_note, uint8_t step, uint8_t pattern, bool livePlay, VoiceData &voiceData, int channel);
-  void TriggerInstrumentMidi(int16_t midi_note, uint8_t step, uint8_t pattern, VoiceData &voiceData, int channel);
+  // midi keyboard input, see GrooveBoxMidiInput.cc
+  struct MidiNote { uint8_t note, velocity; };
+  queue_t midiNotes;
+  void ProcessMidiNotes();
+  void PlayHeldNote();
+  bool IsMidiNoteHeld(uint8_t note);
+  bool GetMidiNoteName(char *str);
   void CalculateTempoIncrement();
   void StartPlaying();
   void StartWaitingForSync();
