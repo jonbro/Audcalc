@@ -40,6 +40,8 @@ class SongData
             internalData.delayFeedback  = 0x7f;
             internalData.delayTime      = 0x7f;
             internalData.hpVol          = 44;
+            internalData.has_volume     = true;
+            internalData.volume         = 197; // displays 100, unity gain
             internalData.has_reverbFeedback = true;
             internalData.reverbFeedback = VERB_DEFAULT_FEEDBACK;
             internalData.has_reverbDamping  = true;
@@ -71,8 +73,9 @@ class SongData
         bool GetReverbLongTail(){
             return internalData.reverbLongTail >= 128;
         }
-        int8_t GetHPVol(){
-            return ((internalData.hpVol*35)>>8)-6;
+        // 0-129: 100 is unity, below attenuates, above boosts (see driver_set_hpvol)
+        uint8_t GetHPVol(){
+            return (internalData.volume*130)>>8;
         }
         uint8_t GetSwing() { return internalData.swing; }
         void    SetSwing(uint8_t v) { internalData.swing = v; }

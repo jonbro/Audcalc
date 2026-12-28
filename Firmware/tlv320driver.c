@@ -221,13 +221,20 @@ void tlvDriverInit()
     // enable headphone detection
     write(0, 0x43, 0x80);
 }
-void driver_set_hpvol(int8_t hpvol)
+// vol 0 mutes, 1-100 attenuates with the DAC digital volume (-63.5..0dB in 0.5dB steps),
+// 100-129 boosts with the headphone driver gain (0..+29dB in 1dB steps)
+// syncOnLeft: the left channel carries pulse sync, so it skips the mute/attenuation
+// and only follows the boost - keeps sync loud enough for the receiving device
+void driver_set_hpvol(uint8_t vol, bool syncOnLeft)
 {
-    // clamp to valid range
-    if(hpvol < -6) hpvol = -6;
-    if(hpvol > 29) hpvol = 29;
-    write(1, 0x10, hpvol&0x3f);
-    write(1, 0x11, hpvol&0x3f);
+    if(vol > 129) vol = 129;
+    int8_t dacVol = vol < 100 ? -(int8_t)(((100-vol)*127)/100) : 0;
+    uint8_t boost = vol > 100 ? vol-100 : 0;
+    uint8_t hpGain = vol == 0 ? 0x40 : boost;
+    write(0, 0x41, syncOnLeft ? 0 : (uint8_t)dacVol);
+    write(0, 0x42, (uint8_t)dacVol);
+    write(1, 0x10, syncOnLeft ? boost : hpGain);
+    write(1, 0x11, hpGain);
 }
 
 void driver_set_mute(bool mute)

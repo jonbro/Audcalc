@@ -15,7 +15,8 @@
 
 static bool last_amp_state;
 static uint8_t battery_level;
-static int8_t lastHpVol = -10; 
+static uint8_t lastHpVol = 0xff;
+static bool lastSyncOnLeft = false;
 
 i2c_dma_t* i2c_dma;
 
@@ -217,12 +218,13 @@ void hardware_set_mic(bool mic_state)
         driver_set_mic(last_mic_state);
     }
 }
-void hardware_set_hpvol(int8_t hpVol)
+void hardware_set_hpvol(uint8_t hpVol, bool syncOnLeft)
 {
-    if(lastHpVol != hpVol)
+    if(lastHpVol != hpVol || lastSyncOnLeft != syncOnLeft)
     {
         lastHpVol = hpVol;
-        driver_set_hpvol(lastHpVol);
+        lastSyncOnLeft = syncOnLeft;
+        driver_set_hpvol(lastHpVol, lastSyncOnLeft);
     }
 }
 bool hardware_line_in_detected()

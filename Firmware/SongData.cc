@@ -64,7 +64,7 @@ uint8_t& SongData::GetParam(uint8_t param, uint8_t pattern)
             return internalData.syncOut;
 
         case 69*2:           // 138 — A knob, play page 3
-            return internalData.hpVol;
+            return internalData.volume;
 
         case 22*2+(25*2): // this offset to the next page must also be doubled
             return internalData.delayFeedback;
@@ -319,5 +319,14 @@ void SongData::Deserialize(pb_istream_t *s)
     {
         internalData.has_reverbLongTail = true;
         internalData.reverbLongTail = 0xff;
+    }
+    // songs saved before the attenuate/boost volume only have hpVol, which was the
+    // headphone gain in dB (-6..+29). convert it to the same loudness on the new scale
+    if(!internalData.has_volume)
+    {
+        int dB = ((internalData.hpVol*35)>>8)-6;
+        int display = dB >= 0 ? 100+dB : 100+(dB*200)/127;
+        internalData.has_volume = true;
+        internalData.volume = (display*256+129)/130;
     }
 }
