@@ -38,24 +38,22 @@ jobs:
       - name: Decide what to build
         id: plan
         run: |
-          version=$(tr -d '[:space:]' < Firmware/VERSION)
           build=true
           if [[ "$GITHUB_REF_TYPE" == tag ]]; then
             name="${GITHUB_REF_NAME#v}"
-            # The device shows VERSION, so it has to match the tag
-            if [[ "$name" != "$version"* ]]; then
-              echo "::error::Tag $GITHUB_REF_NAME does not match Firmware/VERSION ($version)"
-              exit 1
-            fi
+            version="$name"
           else
             name=nightly
-            echo "${version}N" > Firmware/VERSION # shown on the device
+            # Number of the last version tag, or the VERSION file if there is none
+            tag=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || cat Firmware/VERSION)
+            version="$(grep -oE '[0-9]+(\.[0-9]+)*' <<< "$tag" | head -1)N"
             last=$(git rev-parse -q --verify 'refs/tags/nightly^{commit}' || true)
             if [[ "$last" == "$GITHUB_SHA" ]]; then
               echo "main has not changed since the last nightly" >> "$GITHUB_STEP_SUMMARY"
               build=false
             fi
           fi
+          echo "$version" > Firmware/VERSION # shown on the device
           echo "build=$build" >> "$GITHUB_OUTPUT"
           echo "uf2=audcalc-$name.uf2" >> "$GITHUB_OUTPUT"
 
