@@ -112,7 +112,7 @@ class GrooveBox {
   void SerializeToSerial();
   void DeserializeFromSerial();
   void TriggerInstrument(uint8_t key, int16_t midi_note, uint8_t step, uint8_t pattern, bool livePlay, VoiceData &voiceData, int channel);
-  // midi keyboard input, see MidiNoteInput.cc
+  // midi keyboard input, see GrooveBoxMidiInput.cc
   struct MidiNote { uint8_t note, velocity; };
   queue_t midiNotes;
   void ProcessMidiNotes();
