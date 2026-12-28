@@ -92,7 +92,7 @@ include(pico_sdk_import.cmake)
 
 project(audcalc C CXX ASM)
 
-# Firmware version lives in the VERSION file next to this CMakeLists; bump it there.
+# Version for local builds is in the VERSION file. Releases set it from the git tag (release.yml).
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" FIRMWARE_VERSION LIMIT_COUNT 1)
 string(STRIP "${FIRMWARE_VERSION}" FIRMWARE_VERSION)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION")

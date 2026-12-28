@@ -1,0 +1,115 @@
+name: Release firmware
+
+# Nightly: replaces the "nightly" pre-release if main has changed.
+# Version tag (v0.15.0): publishes a permanent release for that commit.
+on:
+  schedule:
+    - cron: "17 10 * * *" # UTC
+  push:
+    tags: ["v[0-9]*"]
+  workflow_dispatch: # run the nightly now
+
+permissions:
+  contents: write # create releases and the nightly tag
+
+concurrency:
+  group: release-${{ github.ref }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  release:
+    if: github.ref_type == 'tag' || github.ref == 'refs/heads/main'
+    # Windows, because CMakeLists.txt uses the bundled protoc.exe
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      # Keep in step with Firmware/CMakeLists.txt
+      SDK_VERSION: 2.2.0
+      TOOLCHAIN_VERSION: 14.2.rel1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # tags and history
+          persist-credentials: false
+
+      - name: Decide what to build
+        id: plan
+        run: |
+          build=true
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            name="${GITHUB_REF_NAME#v}"
+            version="$name"
+          else
+            name=nightly
+            # Number of the last version tag, or the VERSION file if there is none
+            tag=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || cat Firmware/VERSION)
+            version="$(grep -oE '[0-9]+(\.[0-9]+)*' <<< "$tag" | head -1)N"
+            last=$(git rev-parse -q --verify 'refs/tags/nightly^{commit}' || true)
+            if [[ "$last" == "$GITHUB_SHA" ]]; then
+              echo "main has not changed since the last nightly" >> "$GITHUB_STEP_SUMMARY"
+              build=false
+            fi
+          fi
+          echo "$version" > Firmware/VERSION # shown on the device
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "uf2=audcalc-$name.uf2" >> "$GITHUB_OUTPUT"
+
+      - name: Install Pico SDK and toolchain
+        if: steps.plan.outputs.build == 'true'
+        run: |
+          mkdir -p /c/pico && cd /c/pico
+          get() { # url sha256 folder
+            curl -fsSL --retry 3 -o dl.zip "$1"
+            echo "$2 *dl.zip" | sha256sum -c -
+            7z x -y -bso0 -bsp0 -o"$3" dl.zip
+            rm dl.zip
+          }
+          tools=https://github.com/raspberrypi/pico-sdk-tools/releases/download/v2.2.0-3
+          get "$tools/pico-sdk-tools-2.2.0-x64-win.zip" 985d394c90b0b86b3b53efb5b64580240af6948b187ea484312dba5a9a10d95a tools
+          get "$tools/picotool-2.2.0-a4-x64-win.zip" a14d1088deaaed9bb84591e4aa9fa109e60c2a8b4218b9d10556cb1209fff622 picotool
+          get "https://developer.arm.com/-/media/Files/downloads/gnu/$TOOLCHAIN_VERSION/binrel/arm-gnu-toolchain-$TOOLCHAIN_VERSION-mingw-w64-x86_64-arm-none-eabi.zip" \
+            f074615953f76036e9a51b87f6577fdb4ed8e77d3322a6f68214e92e7859888f toolchain
+          git clone -q --depth 1 --branch "$SDK_VERSION" https://github.com/raspberrypi/pico-sdk.git sdk
+          git -C sdk submodule update -q --init --depth 1 lib/tinyusb
+
+      - name: Build
+        if: steps.plan.outputs.build == 'true'
+        env:
+          UF2: ${{ steps.plan.outputs.uf2 }}
+        run: |
+          export PICO_SDK_PATH=C:/pico/sdk
+          gcc=$(find /c/pico/toolchain -name arm-none-eabi-gcc.exe | head -1)
+          export PICO_TOOLCHAIN_PATH=$(cygpath -m "$(dirname "$(dirname "$gcc")")")
+          # Short build path: long ones break the SDK build on Windows
+          cmake -S Firmware -B C:/b -G Ninja \
+            -Dpioasm_DIR=C:/pico/tools/pioasm -Dpicotool_DIR=C:/pico/picotool/picotool
+          cmake --build C:/b
+          cp /c/b/audcalc.uf2 "$UF2"
+
+      - name: Publish nightly
+        if: steps.plan.outputs.build == 'true' && github.ref_type == 'branch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UF2: ${{ steps.plan.outputs.uf2 }}
+        run: |
+          if gh release view nightly > /dev/null 2>&1; then
+            gh release delete nightly --cleanup-tag --yes
+          fi
+          gh release create nightly "$UF2" --target "$GITHUB_SHA" --prerelease \
+            --title "Nightly $(date -u +%Y-%m-%d)" \
+            --notes "Automatic build of main at $GITHUB_SHA. Not tested on a device."
+
+      - name: Publish version
+        if: steps.plan.outputs.build == 'true' && github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UF2: ${{ steps.plan.outputs.uf2 }}
+        run: |
+          args=(--verify-tag --latest --generate-notes --title "$GITHUB_REF_NAME")
+          # List changes since the last version, not since the last nightly
+          prev=$(git describe --tags --abbrev=0 --match 'v[0-9]*' HEAD^ 2>/dev/null || true)
+          if [[ -n "$prev" ]]; then args+=(--notes-start-tag "$prev"); fi
+          gh release create "$GITHUB_REF_NAME" "$UF2" "${args[@]}"
