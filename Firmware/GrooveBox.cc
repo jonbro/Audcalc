@@ -1247,7 +1247,7 @@ void GrooveBox::UpdateDisplay(ssd1306_t *p)
         powerHoldTime++;
         if(powerHoldTime > 30*2)
         {
-            ssd1306_clear_square(p, 0, 0, 47, 32);
+            ssd1306_clear_square(p, 0, 0, 54, 32);
             sprintf(str, "b:%.2f",  hardware_get_battery_level_float());
             ssd1306_draw_string_gfxfont(p, 3, 12, str, true, 1, 1, &m6x118pt7b);
             ssd1306_draw_string_gfxfont(p, 3, 12+17, "v:" FIRMWARE_VERSION, true, 1, 1, &m6x118pt7b);

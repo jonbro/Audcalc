@@ -49,6 +49,7 @@ jobs:
             fi
           else
             name=nightly
+            echo "${version}N" > Firmware/VERSION # shown on the device
             last=$(git rev-parse -q --verify 'refs/tags/nightly^{commit}' || true)
             if [[ "$last" == "$GITHUB_SHA" ]]; then
               echo "main has not changed since the last nightly" >> "$GITHUB_STEP_SUMMARY"
