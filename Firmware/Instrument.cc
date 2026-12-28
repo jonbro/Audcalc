@@ -287,8 +287,9 @@ void __not_in_flash_func(Instrument::Render)(const uint8_t* sync, int16_t* buffe
 }
 void Instrument::RenderGlobal(const uint8_t* sync, int16_t* buffer, size_t size)
 {
-    // fold into volume ramp so velocity changes don't click
+    // fold level changes into volume ramp so they don't click mid-note
     volumeWithMods = mult_q15(volumeWithMods, velocityGain);
+    volumeWithMods = mult_q15(volumeWithMods, retriggerVolume);
     int32_t volDelta = (int32_t)volumeWithMods - (int32_t)prevVolumeWithMods;
     for(int i=0;i<SAMPLES_PER_BLOCK;i++)
     {
@@ -302,15 +303,15 @@ void Instrument::RenderGlobal(const uint8_t* sync, int16_t* buffer, size_t size)
         }
         // buffer[i] = Interpolate88(ws_violent_overdrive, buffer[i] + 32768);
 
-        buffer[i] = svf.Process(buffer[i]);
+        // resonance can exceed 16 bits; clip after volume
+        int32_t filtered = svf.ProcessLowPass(buffer[i]);
         
         // not sure why distortion isn't working, revisit at some point
         // int32_t shiftedSample = mult_q15(buffer[i], f32_to_q15(0.5));// + distortionAmount; // I think this is the overdrive amount? 
         // buffer[i] = Interpolate88(ws_moderate_overdrive, shiftedSample);
         // buffer[i] = mult_q15(buffer[i], f32_to_q15(1));
-        buffer[i] = mult_q15(buffer[i], retriggerVolume);
         q15_t vol_i = prevVolumeWithMods + volDelta * i / SAMPLES_PER_BLOCK;
-        buffer[i] = mult_q15(buffer[i], vol_i);
+        buffer[i] = __SSAT(filtered * vol_i >> 15, 16);
     }
     prevVolumeWithMods = volumeWithMods;
 }

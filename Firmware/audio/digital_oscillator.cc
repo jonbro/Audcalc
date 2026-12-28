@@ -177,11 +177,14 @@ void DigitalOscillator::RenderSawSwarm(
     increments[i] = increment_a + \
         (((increment_b - increment_a) * detune_fractional) >> 16);
   }
-  if (strike_) {
+  // init phases only on shape change; resetting per note clicks if the last note is still sounding
+  if (init_) {
+    state_.saw.next_sample = phase_ >> 19;
     for (size_t i = 0; i < 6; ++i) {
       state_.saw.phase[i] = Random::GetWord();
+      state_.saw.next_sample += state_.saw.phase[i] >> 19;
     }
-    strike_ = false;
+    init_ = false;
   }
   int32_t hp_cutoff = pitch_;
   if (parameter_[1] < 10922) {
@@ -199,6 +202,7 @@ void DigitalOscillator::RenderSawSwarm(
   int32_t damp = lut_svf_damp[2];
   int32_t bp = state_.saw.bp;
   int32_t lp = state_.saw.lp;
+  int32_t next_sample = state_.saw.next_sample;
 
   while (size--) {
     if (*sync++) {
@@ -206,38 +210,44 @@ void DigitalOscillator::RenderSawSwarm(
         state_.saw.phase[i] = 0;
       }
     }
-    int32_t notch, hp, sample;
+    int32_t notch, hp;
     
-    phase_ += increments[0];
-    state_.saw.phase[0] += increments[1];
-    state_.saw.phase[1] += increments[2];
-    state_.saw.phase[2] += increments[3];
-    state_.saw.phase[3] += increments[4];
-    state_.saw.phase[4] += increments[5];
-    state_.saw.phase[5] += increments[6];
-    
-    // Compute a sample.
-    sample = -28672;
-    sample += phase_ >> 19;
-    sample += state_.saw.phase[0] >> 19;
-    sample += state_.saw.phase[1] >> 19;
-    sample += state_.saw.phase[2] >> 19;
-    sample += state_.saw.phase[3] >> 19;
-    sample += state_.saw.phase[4] >> 19;
-    sample += state_.saw.phase[5] >> 19;
+    // sum saws, smoothing each wrap (like AnalogOscillator::RenderSaw); a plain saw aliases badly at 32kHz
+    int32_t sample = next_sample - 28672;
+    next_sample = 0;
+    for (size_t i = 0; i < 7; ++i) {
+      uint32_t increment = increments[i];
+      uint32_t phase = (i ? state_.saw.phase[i - 1] : phase_) + increment;
+      if (phase < increment) {
+        uint32_t t = phase / (increment >> 16);
+        if (t > 65535) {
+          t = 65535;
+        }
+        sample -= t * t >> 20;
+        t = 65535 - t;
+        next_sample += t * t >> 20;
+      }
+      next_sample += phase >> 19;
+      if (i) {
+        state_.saw.phase[i - 1] = phase;
+      } else {
+        phase_ = phase;
+      }
+    }
     sample = Interpolate88(ws_moderate_overdrive, sample + 32768);
     
-    notch = sample - (bp * damp >> 15);
-    lp += f * bp >> 15;
-    CLIP(lp)
-    hp = notch - lp;
-    bp += f * hp >> 15;
+    // same headroom as Svf::ProcessLowPass
+    notch = sample - (bp * (damp >> 1) >> 14);
+    lp = Limit(lp + (f * bp >> 15), 65535);
+    hp = Limit(notch - lp, 85000);
+    bp = Limit(bp + (f * hp >> 15), 65535);
     
     int32_t result = hp;
     CLIP(result)
     *buffer++ = result;
   }
   state_.saw.lp = lp;
+  state_.saw.next_sample = next_sample;
   state_.saw.bp = bp;
 }
 
@@ -1352,11 +1362,12 @@ void DigitalOscillator::RenderWaveParaphonic(
     const uint8_t* sync,
     int16_t* buffer,
     size_t size) {
-  if (strike_) {
+  // only on shape change, as in RenderSawSwarm
+  if (init_) {
     for (size_t i = 0; i < 4; ++i) {
       state_.saw.phase[i] = Random::GetWord();
     }
-    strike_ = false;
+    init_ = false;
   }
   
   // Do not use an array here to allow these to be kept in arbitrary registers.

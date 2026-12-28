@@ -116,6 +116,7 @@ struct SawSwarmState {
   int32_t dc_blocked;
   int32_t lp;
   int32_t bp;
+  int32_t next_sample;
 };
 
 struct HarmonicsState {

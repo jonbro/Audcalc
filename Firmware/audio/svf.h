@@ -41,6 +41,10 @@ enum SvfMode {
   SVF_MODE_HP
 };
 
+inline int32_t Limit(int32_t x, int32_t limit) {
+  return x > limit ? limit : (x < -limit ? -limit : x);
+}
+
 class Svf {
  public:
   Svf() { }
@@ -95,6 +99,21 @@ class Svf {
     bp_ += f * hp >> 15;
     CLIP(bp_)
     return mode_ == SVF_MODE_BP ? bp_ : (mode_ == SVF_MODE_HP ? hp : lp_);
+  }
+
+  // low pass with 6dB headroom over full scale (no internal clip on bright waves/resonance);
+  // output can exceed 16 bits; limits are the max the 32-bit products below can take
+  inline int32_t ProcessLowPass(int32_t in) {
+    if (dirty_) {
+      f_ = stmlib::Interpolate824(lut_svf_cutoff, frequency_ << 17);
+      damp_ = stmlib::Interpolate824(lut_svf_damp, resonance_ << 17);
+      dirty_ = false;
+    }
+    int32_t notch = in - (bp_ * (damp_ >> 1) >> 14);
+    lp_ = Limit(lp_ + (f_ * bp_ >> 15), 65535);
+    int32_t hp = Limit(notch - lp_, 85000);
+    bp_ = Limit(bp_ + (f_ * hp >> 15), 65535);
+    return lp_;
   }
   
  private:
