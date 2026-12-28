@@ -65,10 +65,7 @@ void GrooveBox::ProcessMidiNotes()
         if(instrument == NULL || track != currentVoice)
         {
             if(instrument != NULL)
-            {
                 instrument->Release();
-                instrument->pitchBend = 0;
-            }
             heldCount = 0;
             track = currentVoice;
             instrument = &instruments[track%4+(track/8)*4]; // as in TriggerInstrument
@@ -78,8 +75,6 @@ void GrooveBox::ProcessMidiNotes()
         held[heldCount++] = note;
         PlayHeldNote();
     }
-    if(instrument != NULL)
-        instrument->pitchBend = midiPitchBend;
 }
 
 void GrooveBox::PlayHeldNote()

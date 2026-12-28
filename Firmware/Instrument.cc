@@ -110,7 +110,6 @@ void __not_in_flash_func(Instrument::Render)(const uint8_t* sync, int16_t* buffe
     q15_t param2_withMods = param2Base;
     q15_t cutoffWithMods = mainCutoff;
     q15_t pitchWithMods = pitch = Mix(pitchStart, pitchTarget, 65535-portamentoAmt);
-    pitchWithMods += pitchBend;
     panWithMods = panning;
     volumeWithMods = volume;
     q15_t lfo = GetLfoState();

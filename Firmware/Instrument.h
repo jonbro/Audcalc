@@ -69,7 +69,6 @@ class Instrument : public SequencedVoice
         uint8_t reverbSend = 0;
         SongData *songData;
         q15_t pWithMods;
-        int16_t pitchBend = 0; // 128 per semitone
 
     private:
         void Retrigger();

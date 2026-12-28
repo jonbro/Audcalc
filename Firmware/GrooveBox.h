@@ -39,7 +39,6 @@ class GrooveBox {
   bool IsPlaying();
   int GetNote();
   void OnMidiNote(uint8_t note, uint8_t velocity);
-  int16_t midiPitchBend = 0; // 128 per semitone
   void OnMidiSync();
   void OnMidiStart();
   void OnMidiStop();

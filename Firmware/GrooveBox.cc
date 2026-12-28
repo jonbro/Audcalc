@@ -66,10 +66,6 @@ void OnNoteOff(uint8_t channel, uint8_t note, uint8_t velocity)
 {
     groovebox->OnMidiNote(note, 0);
 }
-void OnPitchBend(int16_t bend)
-{
-    groovebox->midiPitchBend = bend>>5; // 2 semitones each way
-}
 
 void GrooveBox::CalculateTempoIncrement()
 {
@@ -91,7 +87,6 @@ void GrooveBox::init(uint32_t *_color)
     midi.OnContinue = OnContinue;
     midi.OnNoteOn = OnNoteOn;
     midi.OnNoteOff = OnNoteOff;
-    midi.OnPitchBend = OnPitchBend;
     
     ResetADCLatch();
     tempoPhase = 0;

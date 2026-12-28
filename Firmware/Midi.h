@@ -55,7 +55,6 @@ class Midi
         void (*OnPosition)(uint16_t postion) = NULL; // 0xf2, 2 data bytes
         void (*OnNoteOn)(uint8_t channel, uint8_t note, uint8_t velocity) = NULL; // 0x9x, 2 data bytes
         void (*OnNoteOff)(uint8_t channel, uint8_t note, uint8_t velocity) = NULL; // 0x8x, 2 data bytes
-        void (*OnPitchBend)(int16_t bend) = NULL; // 0xEx, 2 data bytes, -8192 to 8191
         void(*OnCCChanged)(uint8_t cc, uint8_t newValue) = NULL; // 0xBx, 2 data bytes
         void ProcessMessage(char msg, uint8_t processor);
     private:
